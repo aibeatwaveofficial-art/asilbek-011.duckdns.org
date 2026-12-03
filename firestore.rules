@@ -1,0 +1,201 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'aibeatwave.official@gmail.com'
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(name) {
+      return name is string && name.size() >= 3 && name.size() <= 24 && name.matches('^[a-z0-9_.]+$');
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['userId', 'username', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'username', 'displayName', 'bio', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == uid
+        && isValidUsername(data.username)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 240))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, uid) {
+      return data.keys().hasAll(['userId', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'email', 'updatedAt'])
+        && data.userId is string && data.userId == uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 255
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data, uname) {
+      return data.keys().hasAll(['username', 'ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['username', 'ownerId', 'updatedAt'])
+        && isValidUsername(data.username) && data.username == uname
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['userId', 'videoId', 'title', 'authorUsername', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'videoId', 'title', 'authorUsername', 'createdAt'])
+        && data.userId is string && data.userId == request.auth.uid
+        && isValidId(data.videoId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.authorUsername is string && data.authorUsername.size() >= 1 && data.authorUsername.size() <= 32
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSponsorNote(data) {
+      return data.keys().hasAll(['ownerId', 'campaignId', 'brandName', 'status', 'noteText', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'campaignId', 'brandName', 'status', 'noteText', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && isValidId(data.campaignId)
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80
+        && data.status in ['draft', 'sent', 'approved', 'archived']
+        && data.noteText is string && data.noteText.size() >= 1 && data.noteText.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Public non-PII creator profiles
+    match /userProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isOwner(userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'bio', 'updatedAt'])
+        && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2. Private PII isolation (email)
+    match /usersPrivate/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && isOwner(userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+        && isOwner(userId);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 3. Unique username registry
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsername(username);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidUsername(username)
+        && isValidUsernameClaim(incoming(), username)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidUsername(username)
+        && isValidUsernameClaim(incoming(), username)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']);
+      allow delete: if isVerifiedUser()
+        && isValidUsername(username)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 4. Saved short-video bookmarks
+    match /userBookmarks/{bookmarkId} {
+      allow get: if isVerifiedUser() && isValidId(bookmarkId) && existing().userId == request.auth.uid;
+      allow list: if isVerifiedUser() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(bookmarkId)
+        && isValidBookmark(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(bookmarkId) && existing().userId == request.auth.uid;
+    }
+
+    // 5. Private Sponsor campaign outreach notes
+    match /sponsorNotes/{noteId} {
+      allow get: if isVerifiedUser() && isValidId(noteId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(noteId)
+        && isValidSponsorNote(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(noteId)
+        && isValidSponsorNote(incoming())
+        && (
+          (
+            existing().ownerId == request.auth.uid
+            && existing().status != 'archived'
+            && incoming().ownerId == existing().ownerId
+            && incoming().campaignId == existing().campaignId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['brandName', 'status', 'noteText', 'updatedAt'])
+          ) || isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(noteId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 6. Admins lookup
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list, create, update, delete: if false;
+    }
+  }
+}

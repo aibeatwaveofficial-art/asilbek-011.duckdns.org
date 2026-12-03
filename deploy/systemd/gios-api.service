@@ -1,0 +1,16 @@
+[Unit]
+Description=GIO.S Go Core API Service (24/7)
+After=network.target postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/platforma/go-api
+EnvironmentFile=/home/ubuntu/platforma/.env
+ExecStart=/home/ubuntu/platforma/go-api/gios-api
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

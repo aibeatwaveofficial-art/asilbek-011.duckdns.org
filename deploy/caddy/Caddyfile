@@ -1,0 +1,25 @@
+# GIO.S Caddy Reverse Proxy Configuration (https://asilbek-011.duckdns.org)
+# Caddy handles automatic HTTPS/SSL certificates via Let's Encrypt on ports 80/443
+
+asilbek-011.duckdns.org {
+    encode zstd gzip
+
+    # Allow vertical video uploads up to 120 MB
+    request_body {
+        max_size 130MB
+    }
+
+    # Security headers compatible with Android APK WebView, Google Auth popups, & modern browsers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Cross-Origin-Opener-Policy "same-origin-allow-popups"
+    }
+
+    # Main GIO.S Full-Stack Server (SPA + /api/* + /uploads/* on port 3000)
+    reverse_proxy 127.0.0.1:3000 {
+        flush_interval -1
+    }
+}
+

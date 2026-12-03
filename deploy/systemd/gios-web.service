@@ -1,0 +1,18 @@
+[Unit]
+Description=GIO.S Full-Stack Web & API Server (https://asilbek-011.duckdns.org)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/gios
+EnvironmentFile=/opt/gios/.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

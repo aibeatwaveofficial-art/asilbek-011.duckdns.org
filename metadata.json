@@ -1,0 +1,8 @@
+{
+  "name": "Remix GIO.S",
+  "description": "Minimalist marble-monochrome vertical short-video platform with honest engagement, dual-mode Sponsor ads, multilingual UI (kg/uz/ru/en), and production Go/FastAPI blueprints.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
