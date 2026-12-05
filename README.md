@@ -22,6 +22,14 @@ An open-source short-form video and social platform inspired by Instagram, featu
 - Transparent creator and developer reward / royalty logic
 - Self-hosted and cloud deployment improvements
 
+## Contact
+
+- **Developer Email:** asilbek.dev@proton.me
+- **Admin Email:** youtube.admin02i0@gmail.com
+- **Telegram:** [@asilbek_IS1](https://t.me/asilbek_IS1)
+- **Instagram:** [@abdivakhabov_](https://www.instagram.com/abdivakhabov_)
+- **WhatsApp:** [+996 220 326 281](https://wa.me/996220326281)
+
 ## License
 
-Open-source repository maintained by [@aibeatwaveofficial-art](https://github.com/aibeatwaveofficial-art).
+This project is licensed under the [MIT License](./LICENSE) — maintained by [@aibeatwaveofficial-art](https://github.com/aibeatwaveofficial-art).
